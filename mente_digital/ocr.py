@@ -207,9 +207,19 @@ class ServidorOcr:
 
         # DEVNULL: o log do servidor é verboso e, sem ninguém drenando o pipe, o
         # buffer encheria e travaria o processo no meio do livro.
+        #
+        # ⚠ CREATE_NO_WINDOW, e não é cosmético. O app roda sob `pythonw.exe` (é
+        # assim que o `.vbs` da Inicializar e o `vigia.subir_app` o levantam), e um
+        # processo sem console que dispara um programa de CONSOLE faz o Windows
+        # CRIAR um console para o filho — uma janela preta que pisca na cara do
+        # dono a cada lote de OCR, no meio de outra coisa. Sem a flag o sintoma é
+        # exatamente o de malware que usa LOLBin, e a essa altura ninguém mais
+        # confia no que está vendo. `getattr` porque a constante só existe no
+        # Windows e o CI é Linux (lá o valor 0 não muda nada).
         self._proc = subprocess.Popen(  # nosec B603
             self._comando, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             cwd=str(Path(self._comando[0]).parent),
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         limite = time.monotonic() + self._espera
         while time.monotonic() < limite:

@@ -336,3 +336,52 @@ async def test_scheduler_gates_do_ocr(monkeypatch, tmp_path):
     ctx.interactive_idle.set()
     pdf.unlink()
     assert sched._ocr_devido(agora) is False        # fila vazia
+
+
+def test_servidor_ocr_nao_abre_console_preto(monkeypatch):
+    """O llama-server sobe SEM janela — e isto não é estética.
+
+    O app roda sob `pythonw.exe` (é assim que o `.vbs` da Inicializar e o
+    `vigia.subir_app` o levantam). Um processo SEM console que dispara um programa
+    DE console faz o Windows criar um console para o filho: uma janela preta
+    piscando a cada lote de OCR, sem ninguém ter pedido.
+
+    O custo real disso foi medido em 2026-08-13: o dono viu um flash na tela,
+    apontou para o assistente, e a caça terminou noutro lugar (uma tarefa agendada
+    oculta rodando MSBuild renomeado). Janela preta que aparece sozinha é a
+    assinatura de malware com LOLBin — deixar o nosso código produzir o MESMO
+    sintoma custa uma investigação inteira na próxima vez.
+
+    A asserção casa com a constante da plataforma de propósito: no Linux do CI ela
+    não existe e 0 é a resposta certa, mas retirar o argumento quebra nos dois.
+    """
+    import subprocess
+    import urllib.request
+
+    capturado = {}
+
+    class _Proc:
+        def poll(self):
+            return None            # vivo: o __enter__ segue para o /health
+
+        def terminate(self):
+            pass
+
+        def wait(self, timeout=None):
+            return 0
+
+    class _Resposta:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(subprocess, "Popen",
+                        lambda comando, **kwargs: (capturado.update(kwargs), _Proc())[1])
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: _Resposta())
+
+    with ocr.ServidorOcr([str(Path("bin") / "llama-server.exe")], 8081, 30, espera_boot=2):
+        pass
+
+    assert capturado.get("creationflags") == getattr(subprocess, "CREATE_NO_WINDOW", 0)
