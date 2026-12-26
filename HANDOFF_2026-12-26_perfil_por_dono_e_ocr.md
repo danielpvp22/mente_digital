@@ -19,7 +19,7 @@
 | suíte Python | 2393 passed, 1 skipped (~82 s); `ruff check .` limpo |
 | CI GitHub | vermelho em `53db40b9` foi drift do pip-audit (§3.6); corrigido em `64f55cc8` |
 | `.env` de produção | `MULTIUSUARIO=true`, `APARELHOS=true`, **`TOKEN_LEGADO` segue default `true`** (§3.7) |
-| credenciais de aparelho | **3 expiram em 02/11/2026 e não foram re-pareadas** (§3.7) |
+| credenciais de aparelho | as 3 ativas venceram 02/11/2026; **`expira_em=NULL` aplicado à noite** (§3.7) |
 | cert Tailscale | válido por mais 67 dias (~mar/2027); rotação de 90 dias funcionando |
 | runtime | `app.py --vigia`, `registrar_consumo --plantao`, `ajudante_watts` de plantão; driver **PawnIO não subiu** (watt de CPU fica `None`) |
 | Basalt v0.11.0 | de pé na 8090 (Qwen4-35B-A3B, Muse-Glimmer-1.5-Coder393, Inkling-2-Mini) |
@@ -136,23 +136,42 @@ revalidar o stack GPU (llama-cpp-python, torch, faster-whisper, chromadb) no nov
 Python. Com a migração, os tetos somem sozinhos (resolver pega filelock 4.3+,
 pillow 13, soupsieve 4) — e o `orjson`/langsmith→meteorjson deve ser re-auditado.
 
-### 3.7 Credenciais e o legado — re-medido em 26/12 (a previsão de 13/08 se cumpriu)
+### 3.7 Credenciais e o legado — a previsão de 13/08 se cumpriu; RESOLVIDA à noite
 
-- As **3 credenciais de aparelho** ("celular do dono", "navegador duckduckgo",
-  "janela do PC") têm `expira_em = 2026-11-02` e **não foram re-pareadas**. O gate
-  EXECUTA a expiração (`aparelhos.py`: `_expirado` antes do segredo) — na próxima
-  autenticação elas seriam recusadas com "expirado".
-- **Nada quebrou ainda** porque o `MENTE_APARELHOS_TOKEN_LEGADO` segue no default
-  `true` (não há `=false` no `.env`): quem tem o `MENTE_ACCESS_TOKEN` antigo entra
-  como o dono por esse caminho. O flip do §3.3 do handoff de 13/08 **continua
-  pendente** — e agora com prazo: re-parear os 3 aparelhos ANTES de desligar o
-  legado, senão o dono fica fora do próprio celular.
-- Meia dúvida registrada: a "janela do PC" tem `ultimo_uso = 2026-10-09` — algo a
-  autenticou por esse caminho antes de expirar; verificar por qual via entrou antes
-  de tratá-la como provada (o Passo 2 do handoff de 05/08).
-- A outra metade da previsão de 13/08 (TLS) está RESOLVIDA: cert válido por 67 dias
-  (~mar/2027), rotação funcionando — e `79735d5a` acabou com a janela preta da
-  madrugada que a renovação piscava.
+A manhã de 26/12 o dono abriu o aplicativo e recebeu "acesso bloqueado, muitas
+tentativas". Diagnóstico completo (trilha `auditoria` + `mente.log` + tailnet):
+
+1. As 3 credenciais ativas ("janela do PC", "celular do dono", "navegador
+   duckduckgo") venceram `expira_em = 2026-11-02` — 90 dias do pareamento de
+   04/08 (`config.py: aparelhos_expira_dias = 90`). O gate EXECUTA a expiração
+   ANTES do segredo (`aparelhos.py: _expirado`) → toda autenticação cai em
+   `motivo=expirado`.
+2. O app retrya sozinho; o castigo progressivo por IP (2 falhas livres, dobra
+   até o teto de 900 s) sobe ao teto e cada retry o REARMA — a janela de 900 s
+   nunca vence enquanto o cliente insistir. Daí o "bloqueado por tentativas".
+3. O IP martelando era o próprio PC: `100.84.109.14` = Self do tailnet
+   (`sechex-blrzc2v`), pela credencial da JANELA DO PC (`62aa5b89`, a mesma do
+   `MENTE_JANELA_CREDENCIAL` do `.env`). Quem abriu o app foi a janela; o celular
+   (`100.67.212.122`, Redmi) nem chegou na tentativa — último uso dele: 19/08.
+
+**Fix aplicado (26/12)**: `UPDATE aparelhos SET expira_em = NULL` nas 3 ativas
+expiradas. `NULL` = "sem data = não expira" (`_expirado` devolve False; é o
+estado que o próprio `parear` cria com `expira_dias <= 0`). Validado no gate PURO
+(`aparelhos.avaliar`) com a credencial real da janela: antes → `expirado`; depois
+→ `ok, usuario=daniel`. Controles: castigo ativo e segredo errado continuam
+recusando. O castigo vivia em RAM e o app estava derrubado — morreu com o
+processo. **Abrir o aplicativo de novo resolve; o celular também volta a entrar**
+(a credencial que ele já guarda voltou a valer, sem re-pareamento).
+
+- O flip do legado (§3.3 do handoff de 13/08) continua pendente por decisão do
+  dono, mas deixou de ter urgência de expiração. Falta a dúvida do Passo 2
+  (handoff de 05/08): a "janela do PC" tem `ultimo_uso = 2026-10-09` por via não
+  provada — investigar antes de tratá-la como autenticada pela credencial própria.
+- ⚠ Pareamentos NOVOS ainda saem com 90 dias (`MENTE_APARELHOS_EXPIRA_DIAS`,
+  default 90). Se o dono não quiser o relógio de novo: `=0` no `.env` (o
+  pareamento já nasce sem prazo) — ou voltar a renovar.
+- A metade TLS da previsão está resolvida: cert válido por mais 67 dias
+  (~mar/2027); `79735d5a` matou a janela preta da madrugada da renovação.
 
 ## 4. ⚑ ARMADILHAS QUE ESTA SESSÃO PAGOU
 
@@ -175,8 +194,9 @@ pillow 13, soupsieve 4) — e o `orjson`/langsmith→meteorjson deve ser re-audi
 
 ## 5. PRÓXIMOS PASSOS SUGERIDOS (em ordem)
 
-1. **Re-parear os 3 aparelhos e decidir o flip do legado** (§3.7) — a única frente
-   que toca o uso diário de produção; depois dela, `MENTE_APARELHOS_TOKEN_LEGADO=false`.
+1. **Decidir o flip do legado** (§3.7) — a expiração já foi resolvida à noite
+   (`expira_em=NULL` nas 3 ativas); falta investigar a via do `ultimo_uso` de
+   09/10 da "janela do PC" e então `MENTE_APARELHOS_TOKEN_LEGADO=false`.
 2. **Migração py3.10 → 3.11/3.12** (§3.6) — EOL desde out/2026; ao migrar, os tetos
    do `ci_audit.py` saem sozinhos e o stack GPU precisa de revalidação.
 3. **Kit Docker e2e** (§3.1) — quando houver host Linux com GPU; o contrato textual
