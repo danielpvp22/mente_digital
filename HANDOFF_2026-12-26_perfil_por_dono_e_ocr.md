@@ -1,8 +1,13 @@
-# HANDOFF — 2026-12-26 · perfil por dono (Partes 3-5) e o OCR commitado
+# HANDOFF — 2026-12-26 · perfil por dono (Partes 3-5) e a noite da faxina
 
 > Documento autônomo: quem ler isto não participou da sessão.
-> Repo: `danielpvp22/mente_digital`. `master` = **`e3923bb8`** (local, **4 commits
-> não empurrados**). Suíte: **2387 passed, 1 skipped** (~76 s). `ruff check .` limpo.
+> Repo: `danielpvp22/mente_digital`. Último commit de código no `master`: **`64f55cc8`**
+> (pushed); o HEAD é o commit docs deste handoff. Suíte: **2393 passed, 1 skipped**
+> (~82 s). `ruff check .` limpo. CI: o run de `64f55cc8` estava em andamento ao
+> escrever; o vermelho anterior (`53db40b9`) era DERIVA do banco de advisories, não
+> código — a correção e a prova estão em §3.6.
+> Complementa o `HANDOFF_2026-08-13_vigia_convite_e_estado.md`: os itens §3.2-3.4
+> daquele foram resolvidos nesta noite; credenciais/cert foram RE-MEDIDOS em §3.7.
 
 ---
 
@@ -10,46 +15,54 @@
 
 | item | estado |
 |---|---|
-| `master` | `e3923bb8` — 4 commits locais à frente de `origin/master` (§3.4) |
-| suíte Python | 2387 passed, 1 skipped (~76 s); `ruff check .` limpo |
-| árvore de trabalho | kit Docker (13/09) + scripts tailscale/cert **não commitados** (§3.1-3.2) |
-| `stash@{0}` | "resize-que-trava-a-janela" no `app.py` (05/08) — intocado (§3.3) |
-| testes de OCR | 20/20 — **exigem R: montado** (`MENTE_OCR_TMP_DIR=R:\ocr`) |
+| `master` | `64f55cc8` pushed; origin em dia; árvore só com o kit Docker (§3.1) |
+| suíte Python | 2393 passed, 1 skipped (~82 s); `ruff check .` limpo |
+| CI GitHub | vermelho em `53db40b9` foi drift do pip-audit (§3.6); corrigido em `64f55cc8` |
+| `.env` de produção | `MULTIUSUARIO=true`, `APARELHOS=true`, **`TOKEN_LEGADO` segue default `true`** (§3.7) |
+| credenciais de aparelho | **3 expiram em 02/11/2026 e não foram re-pareadas** (§3.7) |
+| cert Tailscale | válido por mais 67 dias (~mar/2027); rotação de 90 dias funcionando |
 | runtime | `app.py --vigia`, `registrar_consumo --plantao`, `ajudante_watts` de plantão; driver **PawnIO não subiu** (watt de CPU fica `None`) |
 | Basalt v0.11.0 | de pé na 8090 (Qwen4-35B-A3B, Muse-Glimmer-1.5-Coder393, Inkling-2-Mini) |
 
-## 2. O QUE ENTROU (duas sessões, quatro commits)
+## 2. O QUE ENTROU (duas sessões; commits em ordem)
 
 **Sessão "glimmer coder"** (26/12, 00:26-01:00 — Muse-Glimmer-1.5-Coder393 via Basalt;
-76 requisições medidas no `config_muse_glimmer.totals.json` do Basalt) fechou os DOIS
-TODOs que o multiusuário deixou plantados em `etl.py`:
+76 requisições medidas no `config_muse_glimmer.totals.json`) fechou os DOIS TODOs que
+o multiusuário deixou plantados em `etl.py`:
 
-- `c2c5d3e6` — **Parte 3**: `ctx.perfil_conversa` virou por-dono (`perfis_por_dono`
-  + `perfil_do_dono()` no hot-path: sem IO, fail-closed — sem dono, `None`, nunca o
+- `c2c5d3e6` — **Parte 3**: `ctx.perfil_conversa` por-dono (`perfis_por_dono` +
+  `perfil_do_dono()` no hot-path: sem IO, fail-closed — sem dono, `None`, nunca o
   perfil de outro).
 - `5dc97655` — **Parte 4**: `VectorStore.dump_escopo` público (paginado, SEM
-  embeddings; `chave=None`/`""`/`<dono>`); o snapshot diário passa a contar os chunks
-  pessoais por dono **só no log** (a tabela `base_snapshot` é da máquina, não do dono).
-
-⚠ Os dois commits têm mensagem **só com subject** — fogem do DNA do projeto (corpo
-com causa-raiz e medição). O corpo que faltou está aqui.
+  embeddings; `chave=None`/`""`/`<dono>`); o snapshot diário conta os chunks pessoais
+  por dono **só no log** (a tabela `base_snapshot` é da máquina, não do dono).
 
 **Sessão de revisão/continuação** (26/12):
 
 - `a0546bf4` — **fix(ocr)**: `CREATE_NO_WINDOW` no `Popen` do llama-server (janela
-  preta sob `pythonw.exe` — sintoma de LOLBin que já custou uma caça inteira em
-  13/08). Escrito pela sessão glimmer, deixou sem commitar E sem rodar; aqui foi
-  validado (20/20 com R: montado) e commitado.
+  preta sob `pythonw.exe`). A glimmer escreveu e deixou sem commitar E sem rodar;
+  aqui foi validado (20/20 com R: montado — sem o ramdisk, 8 dos 20 falham por
+  `FileNotFoundError 'R:\\'`, é ambiental) e commitado.
 - `e3923bb8` — **feat(perfil) Parte 5**: `aquecer_perfis_por_dono()` (etl.py) ligada
   no lifespan do `main.py` quando `multiusuario_habilitado` + 2 testes. Fecha o gap:
   com multiusuário ligado, o diapasão ficava MUDO entre o boot e o primeiro idle de
   cada dono, embora o perfil já existisse no banco de dias.
+- `53db40b9` — docs: primeira versão deste handoff.
+- `79735d5a` — **fix(scripts)**: `CREATE_NO_WINDOW` nos filhos da renovação do cert
+  (netstat/taskkill/configurar_tailscale→tailscale.exe) — backlog antigo auditado e
+  commitado; mesma família do incidente de 13/08 e do fix(ocr).
+- `64f55cc8` — **fix(ci)**: o audit de deps leva o teto py3.10 documentado
+  (`scripts/ci_audit.py` + 6 testes + workflow). Ver §3.6.
+- (este commit docs) — handoff atualizado com o estado medido da noite.
 
-**Cadeia verificada ponta a ponta**: `summarize_dump` → `_por_dono` → `usar_dono`
-→ `_atualizar_perfil` → `db.ler/salvar_perfil` (filtram por ContextVar, `exigir_dono`
-com o multiusuário ligado) → `perfis_por_dono` → `perfil_do_dono()` no hot-path. O
-boot do `main.py` continua carregando o `DONO_PADRAO` no valor único — o
+**Cadeia multiusuário verificada ponta a ponta**: `summarize_dump` → `_por_dono` →
+`usar_dono` → `_atualizar_perfil` → `db.ler/salvar_perfil` (filtram por ContextVar,
+`exigir_dono` com o multiusuário ligado) → `perfis_por_dono` → `perfil_do_dono()` no
+hot-path. O boot do `main.py` continua carregando o `DONO_PADRAO` no valor único — o
 comportamento de quando o multiusuário está desligado.
+
+⚠ Os commits da glimmer têm mensagem **só com subject** — fogem do DNA do projeto
+(corpo com causa-raiz e medição). O corpo que faltou está aqui.
 
 ## 3. O QUE FALTA — em ordem de quem destrava o quê
 
@@ -63,51 +76,110 @@ suíte), `.gitattributes`, e updates de `ARQUITETURA.md`/`README.md`/`docker-com
 `restart: unless-stopped`). O que falta é o **`docker build` com GPU de ponta a
 ponta** num host Linux com NVIDIA Container Toolkit.
 
-### 3.2 Scripts tailscale/cert
+### 3.2 Scripts tailscale/cert — ✅ RESOLVIDO (26/12, `79735d5a`)
 
-`scripts/configurar_tailscale.py` + `scripts/renovar_cert.py` + testes — mudanças
-não commitadas, mais velhas que hoje. Auditar antes de commitar.
+Auditados e commitados: eram a mesma família `CREATE_NO_WINDOW` (a renovação roda sob
+`pythonw.exe` da Tarefa Agendada e piscava janela preta de madrugada). 19/19 testes,
+ruff limpo. O aviso de NÃO por a flag no `Popen` do `_subir_vigia` (lá vai
+`DETACHED_PROCESS`, e o Windows ignora `CREATE_NO_WINDOW` junto) está no código.
 
-### 3.3 `stash@{0}` (05/08)
+### 3.3 `stash@{0}` (05/08) — ✅ DESCARTADO (26/12)
 
-"resize-que-trava-a-janela" no `app.py` (17+/2-). Quatro meses parado: auditar se
-ainda vale ou descartar.
+Auditoria: **superado** pelo `cdcf0fed` (08/08, PR #112), que trouxe as alças de
+redimensionar em forma mais completa (módulo `redimensionar`, 35 testes, a nuance de
+DPI — "a faixa volta no `resized`" — e a ordem indivisível `reservar_borda`→`instalar`
+dentro de `ativar`). O único resíduo do stash é a ordem relativa
+`arredondar`↔`ativar` nos eventos: claim cosmética de 05/08, 4,5 meses sem medição,
+e no master os dois handlers rodam em todo `resized` e convergem para o mesmo estado
+final. O patch segue recuperável em **`7303d9fc`** até o git gc. Se um dia aparecer
+artefato de canto de 1 quadro: inverter a ordem dos registros em `app.py`.
 
-### 3.4 Push dos 4 commits
+### 3.4 Push — ✅ FEITO (26/12)
 
-Decisão do dono: empurrar direto (a sessão glimmer já foi direto no master) ou
-converter em PRs (convenção do projeto com `closes #NN`).
+Direto no master: o workflow dispara em `push: branches: [master]`, ou seja, a
+validação de CI é a MESMA de um PR (pytest + ruff + cobertura + bandit + pip-audit).
+`origin/master` em dia.
 
 ### 3.5 Arestas conhecidas e NÃO consertadas
 
 - **Conversa de small talk não refina o perfil**: o `if not atomos: return` do
-  `summarize_dump` (etl.py) pula `_atualizar_perfil`. Pré-existente (o call-site não
-  mudou nos commits de hoje).
-- **Testes de OCR dependem do R:** — sem o ramdisk, 8 de 20 falham com
-  `FileNotFoundError 'R:\\'`. É AMBIENTAL, não código. O `lastfailed` do pytest
-  PRESERVA entradas entre corridas de subconjunto: remontar e re-rodar antes de
-  concluir que algo quebrou.
+  `summarize_dump` (etl.py) pula `_atualizar_perfil`. Pré-existente. Se for mudar,
+  medir o custo antes (uma chamada de LLM a mais por conversa no idle).
+- **Testes de OCR dependem do R:** — sem o ramdisk (`MENTE_OCR_TMP_DIR=R:\ocr`),
+  8 de 20 falham com `FileNotFoundError 'R:\\'`. É AMBIENTAL. E o `lastfailed` do
+  pytest PRESERVA entradas entre corridas de subconjunto: remontar e re-rodar antes
+  de concluir que algo quebrou.
 - **Armadilha velha continua valendo**: `MENTE_PESQUISA_AGENDADA_INTERVALO_SECONDS`
   (vs `..._SECONDS`) é engolida calada pelo pydantic — documentada em ARQUITETURA.md.
 
+### 3.6 O CI vermelho de 26/12 foi DERIVA — e a frente de verdade é o py3.10 EOL
+
+Verde em 14/08, vermelho em 26/12 com os **mesmes pins**: o que mudou foi o banco de
+advisories. 98 vulnerabilidades em 4 deps, e em py3.10 **nenhuma tem correção
+aplicável**: `filelock 4.1.0` (toda linha ≥4.1.1 exige py≥3.11; 44 CVEs), `pillow
+12.3.0` (13.0.0 exige py≥3.11; 43 CVEs), `soupsieve 2.10` (3.0.2+ exige py≥3.11.5;
+3 CVEs), `orjson 3.13.0` (é a ÚLTIMA do mundo e o advisory diz "security" — não há
+release corrigida em lugar nenhum; 4 PYSECs; mãe: `langsmith 0.14.17` puxado pelo
+`langchain-core 1.7.7`; langsmith mais novo migra para `meteorjson` — reavaliar a
+cadeia quando ela permitir).
+
+Correção de hoje (`64f55cc8`): `scripts/ci_audit.py` roda o mesmo
+`pip-audit --skip-editable --format json` e só ignora vulnerabilidade cuja dep está
+**exatamente** no teto `TECHOS_PY310`; qualquer outra reprova. O portão se REARMA
+sozinho quando a base migrar (versão resolvida fora do teto → gate cobra de novo).
+Validado em venv py3.10 limpa reproduzindo o job do CI. 6 testes puros do separador.
+
+**A frente de verdade**: a produção é 3.10 (conda `llama-omni` 3.10.20; Docker
+python3.10) e **3.10 está EOL desde out/2026** — é por isso que o ecossistema está
+abandonando a linha. Migrar para 3.11/3.12: rebuild do conda, base do Docker, e
+revalidar o stack GPU (llama-cpp-python, torch, faster-whisper, chromadb) no novo
+Python. Com a migração, os tetos somem sozinhos (resolver pega filelock 4.3+,
+pillow 13, soupsieve 4) — e o `orjson`/langsmith→meteorjson deve ser re-auditado.
+
+### 3.7 Credenciais e o legado — re-medido em 26/12 (a previsão de 13/08 se cumpriu)
+
+- As **3 credenciais de aparelho** ("celular do dono", "navegador duckduckgo",
+  "janela do PC") têm `expira_em = 2026-11-02` e **não foram re-pareadas**. O gate
+  EXECUTA a expiração (`aparelhos.py`: `_expirado` antes do segredo) — na próxima
+  autenticação elas seriam recusadas com "expirado".
+- **Nada quebrou ainda** porque o `MENTE_APARELHOS_TOKEN_LEGADO` segue no default
+  `true` (não há `=false` no `.env`): quem tem o `MENTE_ACCESS_TOKEN` antigo entra
+  como o dono por esse caminho. O flip do §3.3 do handoff de 13/08 **continua
+  pendente** — e agora com prazo: re-parear os 3 aparelhos ANTES de desligar o
+  legado, senão o dono fica fora do próprio celular.
+- Meia dúvida registrada: a "janela do PC" tem `ultimo_uso = 2026-10-09` — algo a
+  autenticou por esse caminho antes de expirar; verificar por qual via entrou antes
+  de tratá-la como provada (o Passo 2 do handoff de 05/08).
+- A outra metade da previsão de 13/08 (TLS) está RESOLVIDA: cert válido por 67 dias
+  (~mar/2027), rotação funcionando — e `79735d5a` acabou com a janela preta da
+  madrugada que a renovação piscava.
+
 ## 4. ⚑ ARMADILHAS QUE ESTA SESSÃO PAGOU
 
+- **CI vermelho ≠ código de hoje**: comparar com a data do último run verde antes de
+  culpar o commit (aqui: verde em 14/08 com os MESMES pins → drift do advisory DB).
+- **PowerShell grava redirect em UTF-16**: `gh run view --log-failed > arquivo` chega
+  embaralhado para o Python; usar `cmd /c "... > arquivo"` ou ler o stream.
+- **"security" como Fix Version no pip-audit** = não existe release com a correção —
+  não procure pin inexistente; meça o `requires_python` da linha corrigida (aqui:
+  todas ≥3.11, e a produção é 3.10).
 - **UTF-8 duplamente codificado** em `tests/test_perfil_por_dono_e_dump_escopo.py`
   ("sÃ³"/"nÃ£o" em duas linhas): ferramenta de edição falha em `oldString` com
   acento. Âncora em linhas sem acento, ou anexe via Python com CRLF/UTF-8 explícito.
 - **Dois Pythons na mesma noite**: `uv` py3.14/pytest 9.2.0 e conda `llama-omni`
-  py3.10/pytest 9.1.1. O canônico é o **conda** (CLAUDE.md); os pyc 3.14 das 00:36
-  foram corrida paralela, não a que vale.
+  py3.10/pytest 9.1.1. O canônico é o **conda** (CLAUDE.md).
 - **Sessão de IA deixa trabalho validado sem commitar**: abrir sempre com
   `git status` + `git log origin/master..HEAD` + `.pytest_cache/v/cache/lastfailed`.
 - **`.totals.json` do Basalt** (`config_<modelo>.totals.json`) é prova de quando o
   modelo foi de fato usado (`since` é epoch) — útil para auditar sessões futuras.
 
-## 5. PRÓXIMOS PASSOS SUGERIDOS
+## 5. PRÓXIMOS PASSOS SUGERIDOS (em ordem)
 
-1. Decidir §3.4 (push) — os quatro commits estão prontos e verdes.
-2. Auditar §3.2 (diffs pequenos).
-3. Quando houver host Linux com GPU: §3.1 (build de ponta a ponta).
-4. Se small talk deve refinar perfil: mover `_atualizar_perfil` para antes do
-   `return` do `if not atomos` — medir o custo (uma chamada de LLM a mais por
-   conversa no idle) antes.
+1. **Re-parear os 3 aparelhos e decidir o flip do legado** (§3.7) — a única frente
+   que toca o uso diário de produção; depois dela, `MENTE_APARELHOS_TOKEN_LEGADO=false`.
+2. **Migração py3.10 → 3.11/3.12** (§3.6) — EOL desde out/2026; ao migrar, os tetos
+   do `ci_audit.py` saem sozinhos e o stack GPU precisa de revalidação.
+3. **Kit Docker e2e** (§3.1) — quando houver host Linux com GPU; o contrato textual
+   já está na suíte.
+4. **Small talk refinar perfil** (§3.5) — medir antes (uma chamada de LLM a mais por
+   conversa no idle).
