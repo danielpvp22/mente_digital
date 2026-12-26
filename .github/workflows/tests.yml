@@ -47,4 +47,8 @@ jobs:
       # Audita as deps INSTALADAS deste job (as leves do CI). O stack pesado
       # (torch/coqui/llama-cpp) fica fora por design — auditar local com
       # `pip-audit` na env llama-omni quando quiser o retrato completo.
-      - run: pip-audit --skip-editable
+      # O teto py3.10 (TECHOS_PY310 em scripts/ci_audit.py) documenta as 4
+      # deps cuja versão corrigida exige py>=3.11 — ou não tem release
+      # corrigida (orjson). A produção é 3.10; o portão se REARMA sozinho
+      # quando a base migrar (versão resolvida fora do teto reprova de novo).
+      - run: python scripts/ci_audit.py
