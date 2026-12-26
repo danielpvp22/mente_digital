@@ -35,6 +35,18 @@ RAIZ = Path(__file__).resolve().parent.parent
 LIMIAR_PADRAO_DIAS = 30
 LOG = RAIZ / "dados" / "logs" / "renovacao_cert.log"
 
+#: Nenhum filho deste script abre janela. Quem executa isto é uma Tarefa Agendada
+#: rodando `pythonw.exe` — um processo SEM console —, e o Windows CRIA um console
+#: para o filho quando o pai não tem um. Como os filhos aqui são `netstat` e
+#: `taskkill` (programas de console), a renovação piscava janela preta sozinha na
+#: madrugada. Não vale só a estética: janela preta que aparece sem ninguém pedir é
+#: a assinatura de malware com LOLBin, e um alarme falso desses custa uma noite de
+#: investigação. `getattr` porque a constante só existe no Windows e o CI é Linux.
+#:
+#: ⚠ NÃO ponha isto no `Popen` do `_subir_vigia`: lá já vai `DETACHED_PROCESS`, e o
+#: Windows IGNORA `CREATE_NO_WINDOW` quando ele aparece junto de DETACHED/NEW_CONSOLE.
+_SEM_JANELA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 
 def dizer(msg: str) -> None:
     """Escreve na tela E no arquivo.
@@ -105,7 +117,8 @@ def _reiniciar_vigia() -> bool:
     # (`app.py --oculto`), que é o que o plantão faz quando o celular bate. Aqui o
     # que precisa voltar é o próprio plantão.
     achados = subprocess.run(                                        # nosec B603 B607
-        ["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, check=False)
+        ["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, check=False,
+        creationflags=_SEM_JANELA)
     alvo = f":{settings.vigia_port}"
     pids = {
         linha.split()[-1]
@@ -114,7 +127,8 @@ def _reiniciar_vigia() -> bool:
     }
     for pid in pids:
         subprocess.run(["taskkill", "/PID", pid, "/F"],               # nosec B603 B607
-                       capture_output=True, check=False)
+                       capture_output=True, check=False,
+                       creationflags=_SEM_JANELA)
     return _subir_vigia()
 
 
@@ -156,7 +170,8 @@ def main(argv: Optional[list] = None) -> int:
     dizer(f"[{carimbo}] renovando (validade restante: {quanto}).")
     passo = subprocess.run(                                           # nosec B603
         [sys.executable, str(RAIZ / "scripts" / "configurar_tailscale.py"), "--aplicar"],
-        cwd=str(RAIZ), capture_output=True, text=True, check=False)
+        cwd=str(RAIZ), capture_output=True, text=True, check=False,
+        creationflags=_SEM_JANELA)
     dizer(passo.stdout[-1500:])
     if passo.returncode != 0:
         dizer(f"  configurar_tailscale falhou ({passo.returncode}); vigia intocado.")

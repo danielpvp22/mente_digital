@@ -124,3 +124,20 @@ def test_arquivo_vazio_nao_quebra():
     novo = ct.escrever_env("", "/c.crt", "/c.key")
     assert "MENTE_SSL_CERT=/c.crt" in novo
     assert novo.endswith("\n")
+
+
+def test_rodar_o_tailscale_nao_abre_console(monkeypatch):
+    """Rodado na mão, este script tem console e a flag não muda nada. Mas o
+    `renovar_cert.py` o chama a partir de uma Tarefa Agendada com `pythonw.exe`, e
+    aí cada `tailscale.exe` disparado abriria uma janela preta sozinha."""
+    capturado = {}
+
+    class _Resultado:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    monkeypatch.setattr(ct.subprocess, "run",
+                        lambda cmd, **kwargs: (capturado.update(kwargs), _Resultado())[1])
+    ct._rodar("tailscale.exe", "status")
+    assert capturado.get("creationflags") == getattr(ct.subprocess, "CREATE_NO_WINDOW", 0)

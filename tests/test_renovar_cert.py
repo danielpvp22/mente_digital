@@ -64,3 +64,26 @@ def test_arquivo_que_nao_e_certificado_nao_explode(tmp_path):
     falso = tmp_path / "cert.crt"
     falso.write_text("isto não é um PEM", encoding="utf-8")
     assert renovar_cert.validade_do_cert(str(falso)) is None
+
+
+def test_reiniciar_o_vigia_nao_pisca_janela_preta(monkeypatch):
+    """`netstat` e `taskkill` são programas de CONSOLE, e quem os chama aqui é uma
+    Tarefa Agendada rodando `pythonw.exe` — sem console. Sem a flag, o Windows cria
+    um console para cada filho e a renovação pisca janela preta na madrugada, que é
+    exatamente o sintoma que faz o dono suspeitar de vírus no próprio assistente."""
+    chamadas = []
+
+    class _Resultado:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    monkeypatch.setattr(renovar_cert.subprocess, "run",
+                        lambda cmd, **kwargs: (chamadas.append((cmd, kwargs)), _Resultado())[1])
+    monkeypatch.setattr(renovar_cert, "_subir_vigia", lambda: True)
+
+    assert renovar_cert._reiniciar_vigia() is True
+    assert chamadas, "nenhum comando rodou — o teste não provou nada"
+    esperado = getattr(renovar_cert.subprocess, "CREATE_NO_WINDOW", 0)
+    for cmd, kwargs in chamadas:
+        assert kwargs.get("creationflags") == esperado, f"{cmd} abriria janela"

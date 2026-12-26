@@ -100,8 +100,18 @@ def _tailscale() -> Optional[str]:
     return str(padrao) if padrao.exists() else None
 
 
+#: Não abrir janela para o filho. Este script roda na mão (console, e aí a flag não
+#: faz diferença) MAS também é chamado pelo `renovar_cert.py`, que a Tarefa Agendada
+#: executa com `pythonw.exe` — sem console. Nesse caminho, disparar o `tailscale.exe`
+#: (programa de console) faz o Windows criar um console novo: janela preta piscando
+#: sozinha na madrugada da renovação. `getattr` porque a constante só existe no
+#: Windows e o CI é Linux, onde 0 é o "sem flag nenhuma" de sempre.
+_SEM_JANELA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
 def _rodar(exe: str, *args: str) -> Tuple[int, str, str]:
-    r = subprocess.run([exe, *args], capture_output=True, text=True, timeout=180)  # nosec B603
+    r = subprocess.run([exe, *args], capture_output=True, text=True,  # nosec B603
+                       timeout=180, creationflags=_SEM_JANELA)
     return r.returncode, r.stdout, r.stderr
 
 
