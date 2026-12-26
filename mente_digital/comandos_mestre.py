@@ -175,7 +175,9 @@ class ComandosMestre:
         respondido) à instrução de resposta. No-op se desligado ou sem perfil."""
         if not settings.diapasao_habilitado:
             return base
-        extra = diapasao.instrucao_do_perfil(self.ctx.perfil_conversa)
+        extra = diapasao.instrucao_do_perfil(
+            self.ctx.perfil_do_dono() if hasattr(self.ctx, "perfil_do_dono")
+            else getattr(self.ctx, "perfil_conversa", None))
         if not extra:
             return base
         return f"{base}\n{extra}" if base else extra
@@ -277,7 +279,8 @@ class ComandosMestre:
 
     async def _reportar_perfil(self, send: Sender) -> tuple:
         """#36: fala o perfil de conversa aprendido (só lê o cache em ctx)."""
-        perfil = self.ctx.perfil_conversa
+        perfil = (self.ctx.perfil_do_dono() if hasattr(self.ctx, "perfil_do_dono")
+                  else getattr(self.ctx, "perfil_conversa", None))
         if not perfil:
             fala = "Ainda estou te conhecendo — não formei um perfil de como você gosta de conversar."
         else:

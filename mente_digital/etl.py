@@ -32,7 +32,6 @@ from mente_digital import antiinjecao
 from mente_digital import consolidacao
 from mente_digital import figuras as figuras_mod
 from mente_digital import imagem_web
-from mente_digital import rag
 from mente_digital import livro as livro_mod
 from mente_digital import ocr as ocr_mod
 from mente_digital import triagem
@@ -1277,13 +1276,15 @@ class EtlProcessor:
         para a máquina inteira — refinar o perfil de B em cima do de A produziria uma
         voz misturada, e gravá-lo no cache daria a voz de B ao próximo turno de A.
 
-        TODO(main.py/state.py): `ctx.perfil_conversa` precisa virar por-dono (dict ou
-        leitura sob demanda). Enquanto for um valor só, o hot-path que o LÊ
-        (`respostas`) continua entregando o perfil de quem o cacheou no boot — este
-        método corrige a ESCRITA, não a leitura do outro lado."""
+        Multiusuário ligado: lê o BANCO (filtrado por dono) e popula
+        `ctx.perfis_por_dono`, que é o que o hot-path lê via `perfil_do_dono()`."""
         if not multiusuario_ligado():
             return self.ctx.perfil_conversa or ""
-        return await asyncio.to_thread(db.ler_perfil) or ""
+        valor = await asyncio.to_thread(db.ler_perfil) or ""
+        dono = identidade.dono_atual()
+        if dono and valor:
+            self.ctx.definir_perfil_do_dono(dono, valor)
+        return valor
 
     async def _atualizar_perfil(self, conteudo: str) -> None:
         """#36: destila da conversa uma diretriz de COMO responder ao usuário e a
@@ -1316,6 +1317,8 @@ class EtlProcessor:
             # ver `_perfil_vigente`. O banco é gravado sempre (lá o perfil tem dono).
             if not multiusuario_ligado():
                 self.ctx.perfil_conversa = novo
+            else:
+                self.ctx.definir_perfil_do_dono(identidade.dono_atual(), novo)
             await asyncio.to_thread(db.salvar_perfil, novo)
             telemetry.track("DIAPASAO", f"Perfil de conversa atualizado: {novo[:60]}")
 
@@ -1597,13 +1600,13 @@ class EtlProcessor:
         um num gráfico que os quatro veem. O que está errado é o número ficar MENOR sem
         avisar — daí o aviso no log, e não um total silenciosamente incompleto.
 
-        TODO(rag.py): um `VectorStore.dump_escopo(include)` público resolveria o outro
-        lado (snapshot por dono, cada um vendo o seu). Não há hoje porta pública que
-        pagine documents+metadatas do escopo — `corpus_com_embeddings` traz os vetores
-        junto e é caro demais para observabilidade."""
+        Com multiusuário ligado, o painel da máquina persiste SÓ o acervo (como
+        antes — o tamanho do vault de cada dono não vai para um gráfico que os
+        quatro veem), mas agora a contagem POR DONO é feita via `dump_escopo(chave=)`
+        e registrada no log, sem persistir por-dono nesta tabela."""
         try:
-            store = getattr(self.ctx.vectorstore, "_store", None)
-            if store is None:
+            vs = getattr(self.ctx.vectorstore, "dump_escopo", None)
+            if vs is None:
                 return
             if multiusuario_ligado():
                 telemetry.track(
@@ -1611,9 +1614,14 @@ class EtlProcessor:
                             "(os vaults pessoais ficam fora do painel da máquina).")
             if await asyncio.to_thread(db.snapshot_base_hoje):
                 return
-            dump = await asyncio.to_thread(
-                rag.dump_paginado, store, ["documents", "metadatas"]
-            )
+            dump = await vs(chave="")
+            if multiusuario_ligado():
+                for dono in await asyncio.to_thread(donos_do_ciclo, self.ctx.settings):
+                    pessoal = await vs(chave=dono)
+                    telemetry.track(
+                        "BASE", f"Snapshot diário (por dono, só log): '{dono}' tem "
+                                f"{len(pessoal.get('documents') or [])} chunks pessoais.")
+                    # Não persiste: a tabela base_snapshot é da máquina, não do dono.
             metas = dump.get("metadatas") or []
             docs = dump.get("documents") or []
             por_origem: dict = {}

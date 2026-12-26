@@ -267,7 +267,32 @@ class AppContext:
     orcamento_fundo: Optional[int] = None
     # #36 Diapasão: perfil de COMO o usuário prefere ser respondido. Carregado no
     # boot, refinado pelo idle, lido no hot-path (injetado na instrução de resposta).
+    # Com multiusuário DESLIGADO é o único valor (comportamento de sempre). Com ele
+    # LIGADO, a leitura vai por `perfis_por_dono`/`perfil_do_dono()` — um valor só
+    # serviria o perfil de quem cacheou no boot a outro dono.
     perfil_conversa: Optional[str] = None
+    perfis_por_dono: dict = field(default_factory=dict, repr=False)
+
+    def perfil_do_dono(self) -> Optional[str]:
+        """O perfil do dono DESTE turno, sem IO (hot-path).
+
+        Multiusuário desligado: o `perfil_conversa` de sempre. Ligado: só a entrada
+        do dono atual no dict — ausência de dono ou de entrada devolve None, NUNCA
+        o perfil de outro dono. O dict é populado por `_perfil_vigente`/`_atualizar_perfil`
+        (que leem/gravam o banco, já filtrado por dono)."""
+        from mente_digital import identidade
+        from mente_digital.rag import multiusuario_ligado
+
+        if not multiusuario_ligado():
+            return self.perfil_conversa
+        dono = identidade.dono_atual()
+        if not dono:
+            return None
+        return self.perfis_por_dono.get(dono)
+
+    def definir_perfil_do_dono(self, dono: Optional[str], valor: Optional[str]) -> None:
+        if dono and valor:
+            self.perfis_por_dono[dono] = valor
 
     def __post_init__(self) -> None:
         self.interactive_idle.set()  # livre por padrão
