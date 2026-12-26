@@ -63,6 +63,10 @@ class _VS:
     def __init__(self):
         self._store = _FakeStore()
 
+    async def dump_escopo(self, include=("documents", "metadatas"), lote=None, chave=None):
+        from mente_digital.rag import dump_paginado
+        return dump_paginado(self._store, list(include), lote)
+
 
 async def test_snapshot_base_no_idle(db_tmp):
     ctx = AppContext(settings=settings)

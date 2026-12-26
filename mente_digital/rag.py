@@ -1170,6 +1170,36 @@ class VectorStore:
                 escopo.append((dono, pessoal))
         return escopo
 
+    async def dump_escopo(self, include: Sequence[str] = ("documents", "metadatas"),
+                          lote: Optional[int] = None, chave: Optional[str] = None) -> dict:
+        """Porta pública: pagine `documents`+`metadatas` do escopo, SEM embeddings.
+
+        `chave=None` (default): o escopo inteiro do dono atual (acervo + pessoal
+        dele). `chave=""`: só o acervo comum. `chave=<dono>`: só a coleção pessoal
+        daquele dono (abre a loja sob demanda via `_loja_pessoal`, sem depender do
+        ContextVar). Sem loja/erro devolve {} (fail-open, como `corpus_com_embeddings`).
+        `include` pode pedir `ids`, mas nunca `embeddings` por acidente: o default
+        deliberado é documents+metadatas."""
+        if not self.ready or self._store is None:
+            return {}
+        try:
+            if chave is None:
+                lojas = [loja for _k, loja in await self._escopo()]
+            elif chave == "":
+                lojas = [self._store]
+            else:
+                pessoal = await self._loja_pessoal(chave)
+                lojas = [pessoal] if pessoal is not None else []
+            agregado: dict = {}
+            for loja in lojas:
+                parte = await asyncio.to_thread(dump_paginado, loja, list(include), lote)
+                for k, v in parte.items():
+                    agregado.setdefault(k, []).extend(v or [])
+            return agregado
+        except Exception as exc:
+            telemetry.error("RAG", "Falha no dump_escopo", exc)
+            return {}
+
     async def reconstruir_malha(self) -> None:
         """Porta pública da malha, para o BOOT montá-la em segundo plano.
 
