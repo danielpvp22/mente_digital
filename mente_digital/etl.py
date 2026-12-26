@@ -173,6 +173,33 @@ def donos_do_ciclo(st: Optional[Settings] = None) -> List[str]:
         or [identidade.DONO_PADRAO]
 
 
+def aquecer_perfis_por_dono(ctx: AppContext,
+                            ler_perfil: Callable[[], Optional[str]],
+                            donos: List[str]) -> int:
+    """#36 Parte 5 — BOOT: popular `ctx.perfis_por_dono` para os donos do ciclo.
+
+    O hot-path lê o perfil via `perfil_do_dono()`, que só consulta o dict; quem o
+    popula é o idle (`_perfil_vigente`), DEPOIS de uma conversa atomizada. Sem este
+    aquecimento, entre o boot e o primeiro idle de cada dono o diapasão ficava
+    MUDO (None do dict) embora o perfil já existisse no banco de dias — com quatro
+    usuários, cada um era respondido sem o próprio tom até a primeira conversa.
+
+    `ler_perfil` é injetado (o chamador passa `db.ler_perfil`) para o teste não
+    precisar do banco; cada leitura roda sob o próprio `usar_dono`, porque
+    `db.ler_perfil` filtra por ContextVar e não por argumento. O hot-path continua
+    SEM IO: ao terminar, o dict já está pronto. Quem não tem perfil não entra — o
+    hot-path devolve None, nunca o de outro dono. Devolve quantos foram aquecidos.
+    """
+    aquecidos = 0
+    for dono in donos:
+        with identidade.usar_dono(dono):
+            valor = ler_perfil()
+        if valor:
+            ctx.definir_perfil_do_dono(dono, valor)
+            aquecidos += 1
+    return aquecidos
+
+
 async def append_chat_dump(ator: str, texto: str) -> None:
     """Grava o dump bruto da conversa (Obsidian). IO em thread."""
     caminho = caminho_chat_dump()

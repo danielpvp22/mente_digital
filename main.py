@@ -27,6 +27,7 @@ os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 from mente_digital import acesso  # noqa: E402
 from mente_digital import aparelhos as aparelhos_regras  # noqa: E402
 from mente_digital import identidade  # noqa: E402
+from mente_digital import etl  # noqa: E402
 from mente_digital.agent import Agent, EtlProcessor  # noqa: E402
 from mente_digital.audio import SttService, build_tts  # noqa: E402
 from mente_digital.config import BASE_DIR, settings  # noqa: E402
@@ -267,6 +268,15 @@ async def lifespan(app: FastAPI):
     # que é o comportamento de hoje enquanto `multiusuario_habilitado` estiver desligado.
     with identidade.usar_dono(identidade.DONO_PADRAO):
         ctx.perfil_conversa = db.ler_perfil()
+    # #36 Parte 5 — com multiusuário LIGADO o hot-path lê `perfis_por_dono` (o
+    # dict), e quem o popula é o idle — DEPOIS da primeira conversa atomizada de
+    # cada dono. Aquecer aqui (IO de boot: uma leitura por dono, cada uma sob o
+    # próprio usar_dono) evita o diapasão mudo entre o boot e o primeiro idle.
+    if settings.multiusuario_habilitado:
+        aquecidos = etl.aquecer_perfis_por_dono(
+            ctx, db.ler_perfil, etl.donos_do_ciclo(settings))
+        telemetry.track("DIAPASAO",
+                        f"Boot: {aquecidos} perfil(is) de conversa aquecido(s) por dono.")
     app.state.ctx = ctx
 
     await _boot(ctx)

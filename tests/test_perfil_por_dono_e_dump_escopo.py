@@ -1,7 +1,7 @@
-﻿"""Parte 3 (perfil por dono) e Parte 4 (VectorStore.dump_escopo)."""
+﻿"""Parte 3 (perfil por dono), Parte 4 (VectorStore.dump_escopo) e Parte 5 (aquecer_perfis_por_dono no boot)."""
 import pytest
 
-from mente_digital import identidade, rag
+from mente_digital import etl, identidade, rag
 from mente_digital.state import AppContext
 
 
@@ -94,3 +94,43 @@ async def test_dump_escopo_escopo_do_dono_atual(monkeypatch):
         assert sorted((await vs.dump_escopo())["documents"]) == ["acervo", "pessoal-ana"]
     # Sem dono: sÃ³ o acervo.
     assert (await vs.dump_escopo())["documents"] == ["acervo"]
+
+# --- Parte 5 ---------------------------------------------------------------
+
+def test_aquecer_perfis_cada_dono_le_o_proprio(monkeypatch):
+    """O aquecimento lê o banco UMA vez por dono, sob o usar_dono dele — e quem
+    não tem perfil NÃO entra no dict (o hot-path devolve None, nunca o de outro)."""
+    _ligar_multiusuario(monkeypatch, True)
+    perfis = {"ana": "curtas e diretas", "bia": "longas e detalhadas"}
+
+    def _ler_perfil():
+        return perfis.get(identidade.dono_atual())
+
+    ctx = AppContext(rag.settings)
+    aquecidos = etl.aquecer_perfis_por_dono(ctx, _ler_perfil, ["ana", "bia", "carol"])
+    assert aquecidos == 2
+    with identidade.usar_dono("ana"):
+        assert ctx.perfil_do_dono() == "curtas e diretas"
+    with identidade.usar_dono("bia"):
+        assert ctx.perfil_do_dono() == "longas e detalhadas"
+    with identidade.usar_dono("carol"):
+        assert ctx.perfil_do_dono() is None  # sem perfil: nunca o de outra pessoa
+
+
+def test_aquecer_perfis_torna_o_primeiro_turno_do_dono(monkeypatch):
+    """O ponto do aquecimento: no PRIMEIRO turno pós-boot — antes de qualquer
+    idle — o dono já recebe o próprio tom. O valor único do boot NÃO serve
+    ninguém com multiusuário ligado (é exatamente o vazamento que a Parte 3
+    fechou no hot-path)."""
+    _ligar_multiusuario(monkeypatch, True)
+    ctx = AppContext(rag.settings)
+    ctx.perfil_conversa = "do dono do boot"
+
+    def _ler_perfil():
+        return {"ana": "curtas e diretas"}.get(identidade.dono_atual())
+
+    etl.aquecer_perfis_por_dono(ctx, _ler_perfil, ["ana"])
+    with identidade.usar_dono("ana"):
+        assert ctx.perfil_do_dono() == "curtas e diretas"
+    # Sem dono no contexto: continua None (fail-closed de sempre).
+    assert ctx.perfil_do_dono() is None
